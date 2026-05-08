@@ -8,166 +8,248 @@ Support development: https://paypal.me/christosbouronikos
 
 **Local Research Paper Summarizer and Literature Matrix Builder** — by Bouronikos Christos
 
-PaperMatrix is a local desktop app that turns a folder of research PDFs into a structured spreadsheet matrix. It extracts text, calls a local Ollama model to summarize each paper, and writes the results to CSV or Excel — no cloud, no subscriptions, no coding required.
-
-## Support PaperMatrix
-
-If this project saves you time, please consider supporting development:
-
-[💙 Donate with PayPal](https://paypal.me/christosbouronikos) · [chrisbouronikos@gmail.com](mailto:chrisbouronikos@gmail.com)
+PaperMatrix is a free, offline desktop app that reads your research PDFs and automatically builds a structured spreadsheet — with summaries, methodology, findings, authors, DOI, and more — using a local AI model running on your own computer. No cloud. No subscriptions. No coding.
 
 ---
 
-## 1. What it creates
+## 💙 Support PaperMatrix
 
-By default, PaperMatrix creates:
+If this tool saves you hours of reading and note-taking, consider supporting its development:
 
-```
-research_papers_matrix.csv      (plain text, works everywhere)
-research_papers_matrix.xlsx     (formatted, recommended for reading)
-```
-
-Columns in the output (in order): **Year · Authors · Title · Abstract · Summary** · DOI · Journal · Methodology · Participants · Tools · Data analysis · Findings · References · Keywords · Date added
+[Donate with PayPal](https://paypal.me/christosbouronikos) · [chrisbouronikos@gmail.com](mailto:chrisbouronikos@gmail.com)
 
 ---
 
-## 2. Requirements
+## What it produces
 
-| Requirement | Notes |
+For each PDF you add, PaperMatrix fills one row in a spreadsheet with:
+
+| Column | What it contains |
 |---|---|
-| macOS or Windows | Linux should also work via `run.sh` |
-| **Python 3.11 or newer** | [python.org/downloads](https://www.python.org/downloads/) — check "Add Python to PATH" on Windows |
-| **Ollama** | Installed automatically by the app on first use |
-| Internet (first run only) | To download Ollama and the selected model |
+| Year | Publication year |
+| Authors | APA-style short author citation |
+| Title | Full paper title |
+| Abstract | Extracted abstract text |
+| Summary | AI-generated detailed summary |
+| DOI | Digital Object Identifier |
+| Journal / Source | Journal name or conference |
+| Methodology | Research methods used |
+| Participants | Sample size and participant details |
+| Tools / Instruments | Software, hardware, or instruments used |
+| Data analysis methods | Statistical or analysis techniques |
+| Main findings | Key results |
+| Important references | Notable works cited in the paper |
+| Keywords | Topic keywords |
 
 ---
 
-## 3. How to download
+## Requirements
 
-1. Open the project on GitHub → click **Code** → **Download ZIP**
-2. Unzip and open the `PaperMatrix` folder
-
----
-
-## 4. How to run on Windows
-
-### Option A — Double-click (simplest)
-
-Double-click **`run_windows.bat`**
-
-The script will:
-1. Detect your Python installation (tries `py`, `python`, `python3`)
-2. Tell you exactly where to download Python if it's missing
-3. Create a private `.venv` folder the first time
-4. Install all required packages automatically
-5. Launch PaperMatrix
-
-> **Tip:** If Windows shows "Windows protected your PC", click **More info → Run anyway**. This is normal for unsigned scripts.
-
-### Option B — PowerShell
-
-Right-click **`run_windows.ps1`** → **Run with PowerShell**
-
-Or from any PowerShell terminal:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File run_windows.ps1
-```
-
-> If you see a red "execution policy" error, use `run_windows.bat` instead — it avoids that restriction entirely.
-
-### Python not found?
-
-If the script says Python is not installed:
-
-1. Go to [https://www.python.org/downloads/](https://www.python.org/downloads/)
-2. Download **Python 3.11 or newer**
-3. Run the installer — **check "Add Python to PATH"** before clicking Install
-4. Re-run `run_windows.bat`
+- Windows 10/11 or macOS 12+
+- Python 3.11 or newer *(installed once, guided below)*
+- ~4 GB free disk space for the AI model
+- Internet connection for the first setup only
 
 ---
 
-## 5. How to run on macOS
+---
+
+# 🪟 Windows — Complete First-Time Setup Guide
+
+---
+
+## Step 1 — Download PaperMatrix
+
+1. Go to the PaperMatrix GitHub page
+2. Click the green **Code** button
+3. Click **Download ZIP**
+4. Once downloaded, **right-click the ZIP file** → **Extract All...**
+5. Choose a location (e.g. your Desktop or Documents)
+6. Open the extracted **PaperMatrix** folder
+
+---
+
+## Step 2 — Install Python (first time only)
+
+PaperMatrix needs Python 3.11 or newer. If you already have it, skip to Step 3.
+
+1. Go to **[https://www.python.org/downloads/](https://www.python.org/downloads/)**
+2. Click **Download Python 3.x.x** (the big yellow button)
+3. Run the downloaded installer
+4. ⚠️ **IMPORTANT:** On the first screen, check the box that says **"Add Python to PATH"** before clicking Install
+
+   ![Check "Add Python to PATH" during installation](https://www.python.org/static/img/python-logo.png)
+
+5. Click **Install Now** and wait for it to finish
+6. Click **Close**
+
+---
+
+## Step 3 — Launch PaperMatrix
+
+1. Open the **PaperMatrix** folder
+2. **Double-click `run_windows.bat`**
+
+> If Windows shows a blue "Windows protected your PC" warning, click **More info** → **Run anyway**. This is normal for scripts that are not from the Microsoft Store.
+
+The script will automatically:
+- Check your Python version
+- Create a private environment for the app
+- Install all required Python packages
+- Open the PaperMatrix window
+
+> The **first launch** takes 1–2 minutes while packages install. Subsequent launches take a few seconds.
+
+---
+
+## Step 4 — Install Ollama (first time only)
+
+Ollama is the free tool that runs the AI model locally on your computer. PaperMatrix will prompt you to install it.
+
+Inside the app, go to the **⚙ Setup** tab (it opens automatically):
+
+1. Click **1) Install Ollama (once)**
+   - A terminal window will open and run the Ollama installer
+   - Wait for it to finish, then close that window
+
+2. Click **Check again**
+   - The app will confirm Ollama is installed
+
+---
+
+## Step 5 — Start Ollama
+
+1. Click **2) Start Ollama**
+   - This starts the Ollama background server
+   - You will see the server status change to 🟢 **Running** in the bottom status bar
+
+2. Click **Check again** to confirm
+
+> Ollama needs to be running every time you use PaperMatrix. The app will remind you if it is not running when you try to process PDFs.
+
+---
+
+## Step 6 — Download the AI model (first time only)
+
+PaperMatrix uses **gemma4:e2b** — a fast, lightweight model that works well on most computers.
+
+1. In the **⚙ Setup** tab, find the **Model** section on the right side
+2. Make sure **gemma4:e2b** is selected in the dropdown
+3. Click **3) Download selected model**
+   - A terminal window will show the download progress
+   - The model is about 2–3 GB — this may take a few minutes depending on your connection
+   - Wait for it to finish, then close the terminal
+
+4. Click **Check installed models** to confirm it was downloaded
+5. Click **Test selected model** to make sure it responds correctly
+
+> You only need to download the model once. It stays on your computer.
+
+---
+
+## Step 7 — Add your PDFs
+
+Still in the **⚙ Setup** tab, scroll to the bottom half of the window:
+
+1. Click **1) Select PDF files** to pick one or more PDF files  
+   — or — drag and drop PDFs directly into the list
+
+2. Click **2) Select output folder** to choose where the spreadsheet will be saved
+   - This is the folder where `research_papers_matrix.csv` or `.xlsx` will appear
+
+---
+
+## Step 8 — Configure output settings
+
+In the **Settings** section (right side of the Setup tab):
+
+| Setting | Recommendation |
+|---|---|
+| **Output format** | Choose **XLSX** for a nicely formatted spreadsheet, or **CSV** for compatibility |
+| **Output filename** | Leave as default or type a custom name |
+| **Duplicate behavior** | Choose **Skip if duplicate found** to avoid re-processing papers |
+| **Summary length** | **Standard** is the best balance of speed and detail |
+| **Model context** | Leave at **Standard (8k)** unless you have lots of RAM |
+| **Columns to fill** | Check the columns you want. Year, Authors, Title, Abstract, and Summary are pre-selected |
+
+---
+
+## Step 9 — Start processing
+
+1. Click **▶ Start Processing** (the green button at the bottom of the Setup tab)
+2. The app automatically switches to the **⏳ Processing** tab
+3. You will see:
+   - A progress bar showing how many files are done
+   - An **ETA estimate** showing how much time is left
+   - A **speed indicator** (e.g. "~45s per paper")
+   - A table with the status of each file (Waiting → Processing → Completed)
+
+4. When all files are done, the app switches to the **📋 Results** tab automatically
+
+---
+
+## Step 10 — Open your results
+
+In the **📋 Results** tab:
+
+- Click **📁 Open Folder** to open the output folder in Explorer
+- Click **📊 Open Excel** to open the `.xlsx` file directly
+- Click **📄 Open CSV** to open the `.csv` file
+- Click **💾 Export Log** to save a text log of the processing session
+
+---
+
+---
+
+# 🍎 macOS — Setup Guide
+
+---
+
+## Step 1 — Download and unzip
+
+1. Go to the PaperMatrix GitHub page → **Code** → **Download ZIP**
+2. Double-click the ZIP to unzip it
+3. Open the **PaperMatrix** folder
+
+## Step 2 — Run the app
+
+Open **Terminal**, drag the `PaperMatrix` folder into it, and run:
 
 ```bash
 chmod +x run.sh
 ./run.sh
 ```
 
-Or double-click `run.sh` in Finder (right-click → Open With → Terminal).
+Or double-click `run.sh` in Finder (right-click → Open With → Terminal if macOS blocks it).
+
+The script installs Python packages and opens the app automatically.
+
+## Steps 3–10
+
+Follow **Steps 4–10** from the Windows guide above — the app looks and works identically on macOS.
 
 ---
 
-## 6. First-time Ollama setup (inside the app)
-
-When PaperMatrix opens, go to the **⚙ Setup** tab:
-
-1. Click **1) Install Ollama (once)** — opens an install terminal
-2. Click **Check again** after installation completes
-3. Click **2) Start Ollama** if the server shows as stopped
-4. Go to the **Model** section → **3) Download selected model**
-5. Click **Test selected model** to confirm everything works
-
 ---
 
-## 7. Choosing a model
+# ❓ Troubleshooting
 
-| Model | Speed | Quality | Notes |
-|---|---|---|---|
-| `gemma4:e2b` | ⚡ Fastest | Good | **Recommended** — works well on most computers |
-
-Download a model once via **Download selected model** in the app.
-
-**Model context** controls how much text the model sees at once. Default is **Standard (8k)** — a good balance of speed and quality. Higher settings use more RAM.
-
----
-
-## 8. Processing PDFs
-
-In the **⚙ Setup** tab:
-
-1. Click **Select PDF files** or drag PDFs into the list
-2. Click **Select output folder**
-3. Choose output format (CSV / XLSX / both)
-4. Select which columns to fill
-5. Click **▶ Start Processing**
-
-The app auto-switches to the **Processing** tab and shows per-file progress with an **ETA estimate**.
-
----
-
-## 9. Duplicate handling
-
-PaperMatrix checks duplicates by:
-- Matching DOI
-- Matching file hash (same exact file)
-- Title similarity above 95%
-
-Options: skip duplicates · ask before replacing · always update
-
----
-
-## 10. Troubleshooting
-
-| Problem | Fix |
+| Problem | Solution |
 |---|---|
-| Python not found | Install from python.org — check "Add Python to PATH" |
-| Ollama not installed | Click **1) Install Ollama (once)** in the Setup tab |
-| Ollama not running | Click **2) Start Ollama** |
-| Model not downloaded | Click **3) Download selected model** |
-| Excel file locked | Close the file in Excel and try again |
-| Processing times out | Switch to **Concise** summary length or **Minimal (4k)** context |
-| A file fails | PaperMatrix logs the error, skips that file, and continues |
+| **"Python not found"** at launch | Install Python from python.org — make sure to check "Add Python to PATH" |
+| **Windows protected your PC** warning | Click More info → Run anyway |
+| **PowerShell execution error** | Use `run_windows.bat` instead of the `.ps1` file |
+| **Ollama: Not installed** | Click **1) Install Ollama (once)** in the Setup tab |
+| **Ollama: Not running** | Click **2) Start Ollama**, then **Check again** |
+| **Model not downloaded** | Click **3) Download selected model** and wait for the download to complete |
+| **Excel file is locked** | Close the file in Excel, then try again |
+| **Processing is slow** | Switch Summary length to **Concise** and Model context to **Minimal (4k)** |
+| **A file fails** | PaperMatrix logs the error, skips that file, and continues with the rest |
+| **PDF has no text** | The PDF may be a scanned image — PaperMatrix works best with text-based PDFs |
 
 ---
 
-## 11. Privacy
-
-PaperMatrix runs entirely locally. PDFs never leave your computer. The app communicates only with the local Ollama server at `http://localhost:11434`. Internet is only used when installing Ollama or downloading models.
-
----
-
-## 12. Project structure
+# 📁 Project structure
 
 ```
 PaperMatrix/
@@ -178,6 +260,12 @@ PaperMatrix/
 ├── example/               # Example PDFs for testing
 ├── run.sh                 # macOS/Linux launcher
 ├── run_windows.bat        # Windows launcher (recommended)
-├── run_windows.ps1        # Windows PowerShell launcher
-└── requirements.txt       # Python dependencies
+├── run_windows.ps1        # Windows PowerShell launcher (alternative)
+└── requirements.txt       # Python package dependencies
 ```
+
+---
+
+# 🔒 Privacy
+
+PaperMatrix runs entirely on your computer. Your PDFs are **never uploaded anywhere**. The app only communicates with the local Ollama server running at `http://localhost:11434`. Internet access is only needed when installing Ollama or downloading a model for the first time.
