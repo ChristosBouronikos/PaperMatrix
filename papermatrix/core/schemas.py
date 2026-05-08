@@ -7,7 +7,17 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Dict, List, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+class SafeBaseModel(BaseModel):
+    @field_validator("*", mode="before")
+    @classmethod
+    def coerce_to_str(cls, v: Any) -> Any:
+        if isinstance(v, list):
+            return ", ".join(str(i).strip() for i in v if i)
+        elif isinstance(v, dict):
+            return str(v)
+        return v
 
 
 ExtractionStatus = Literal[
@@ -19,10 +29,11 @@ ExtractionStatus = Literal[
 
 
 REQUIRED_COLUMNS: List[str] = [
+    "year",
     "authors_apa_short",
     "paper_title",
     "abstract",
-    "year",
+    "detailed_paper_summary",
     "doi",
     "journal_or_source",
     "methodology",
@@ -30,14 +41,9 @@ REQUIRED_COLUMNS: List[str] = [
     "tools_or_instruments",
     "data_analysis_methods",
     "main_findings",
-    "detailed_paper_summary",
     "important_references",
     "keywords",
-    "pdf_filename",
-    "pdf_path",
     "date_added",
-    "extraction_status",
-    "notes_or_warnings",
 ]
 
 INTERNAL_COLUMNS: List[str] = ["file_hash"]
@@ -45,13 +51,8 @@ INTERNAL_COLUMNS: List[str] = ["file_hash"]
 ALL_COLUMNS: List[str] = REQUIRED_COLUMNS + INTERNAL_COLUMNS
 
 MODEL_OPTIONS: List[str] = [
-    "gemma4:e4b",
     "gemma4:e2b",
-    "qwen3-vl:4b",
-    "qwen3-vl:8b",
 ]
-
-VISION_MODELS = {"qwen3-vl:4b", "qwen3-vl:8b"}
 
 DEFAULT_OUTPUT_BASENAME = "research_papers_matrix"
 
@@ -79,7 +80,7 @@ COLUMN_WIDTHS: Dict[str, int] = {
 }
 
 
-class MetadataExtraction(BaseModel):
+class MetadataExtraction(SafeBaseModel):
     authors_apa_short: str = "Unknown author"
     paper_title: str = "Not detected"
     year: str = "Not detected"
@@ -89,7 +90,7 @@ class MetadataExtraction(BaseModel):
     notes_or_warnings: str = ""
 
 
-class SectionSummary(BaseModel):
+class SectionSummary(SafeBaseModel):
     section_name: str = ""
     research_problem: str = "Not reported in this section"
     aim: str = "Not reported in this section"
@@ -103,7 +104,7 @@ class SectionSummary(BaseModel):
     warnings: str = ""
 
 
-class FinalSynthesis(BaseModel):
+class FinalSynthesis(SafeBaseModel):
     authors_apa_short: str = "Unknown author"
     paper_title: str = "Not detected"
     year: str = "Not detected"

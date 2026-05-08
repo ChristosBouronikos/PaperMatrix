@@ -11,7 +11,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional
 
-import pandas as pd
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
@@ -93,8 +92,9 @@ class SpreadsheetManager:
         logger.info("Created backup %s", backup)
 
     def _read_csv(self, path: Path) -> List[Dict[str, str]]:
-        data_frame = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
-        return [ensure_required_columns(row) for row in data_frame.to_dict(orient="records")]
+        with path.open("r", encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle)
+            return [ensure_required_columns({k: (v or "") for k, v in row.items()}) for row in reader]
 
     def _headers_for_path(
         self,
@@ -131,12 +131,12 @@ class SpreadsheetManager:
 
     def _write_csv(self, rows: List[Dict[str, str]], path: Path, fieldnames: List[str]) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        data_frame = pd.DataFrame(
-            [{field: row.get(field, "") for field in fieldnames} for row in rows],
-            columns=fieldnames,
-        )
         temp_path = path.with_name(f".{path.stem}.tmp{path.suffix}")
-        data_frame.to_csv(temp_path, index=False, encoding="utf-8-sig", quoting=csv.QUOTE_ALL)
+        with temp_path.open("w", encoding="utf-8-sig", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fieldnames, quoting=csv.QUOTE_ALL, extrasaction="ignore")
+            writer.writeheader()
+            for row in rows:
+                writer.writerow({field: row.get(field, "") for field in fieldnames})
         temp_path.replace(path)
         logger.info("Wrote CSV %s", path)
 

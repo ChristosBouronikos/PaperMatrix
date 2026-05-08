@@ -28,29 +28,26 @@ from papermatrix.core.schemas import DEFAULT_OUTPUT_BASENAME
 
 
 EXPORT_COLUMN_OPTIONS = [
+    ("year", "Year"),
     ("authors_apa_short", "Authors"),
     ("paper_title", "Title"),
     ("abstract", "Abstract"),
     ("detailed_paper_summary", "Summary"),
+    ("doi", "DOI"),
+    ("journal_or_source", "Journal or source"),
     ("methodology", "Methodology"),
     ("participants", "Number of participants / sample"),
-    ("doi", "DOI"),
-    ("important_references", "Important references"),
-    ("year", "Year"),
-    ("journal_or_source", "Journal or source"),
-    ("main_findings", "Main findings"),
     ("tools_or_instruments", "Tools or instruments"),
     ("data_analysis_methods", "Data analysis methods"),
+    ("main_findings", "Main findings"),
+    ("important_references", "Important references"),
     ("keywords", "Keywords"),
-    ("pdf_filename", "PDF filename"),
-    ("pdf_path", "PDF path"),
     ("date_added", "Date added"),
-    ("extraction_status", "Extraction status"),
-    ("notes_or_warnings", "Notes or warnings"),
     ("file_hash", "File hash"),
 ]
 
 CONTEXT_LENGTH_OPTIONS = [
+    ("Minimal (4k, fastest)", 4096),
     ("Standard (8k, lower memory)", 8192),
     ("Boosted (16k, recommended)", 16384),
     ("Large (32k, more RAM)", 32768),
@@ -204,12 +201,10 @@ class SettingsPanel(QWidget):
         )
         self.duplicate_help.setWordWrap(True)
 
-        self.extraction_mode = QComboBox()
-        self.extraction_mode.addItems(["Fast text extraction", "Text extraction with visual fallback"])
 
         self.summary_length = QComboBox()
         self.summary_length.addItems(["Concise", "Standard", "Detailed"])
-        self.summary_length.setCurrentText("Detailed")
+        self.summary_length.setCurrentText("Standard")
 
         self.context_length = QComboBox()
         for label, value in CONTEXT_LENGTH_OPTIONS:
@@ -223,9 +218,22 @@ class SettingsPanel(QWidget):
         columns_group = QGroupBox("CSV / Excel columns to fill")
         columns_layout = QGridLayout(columns_group)
         self.column_checks: dict[str, QCheckBox] = {}
+        # Columns to preselect
+        preselected_columns = {
+            "authors_apa_short",
+            "year",
+            "paper_title",
+            "abstract",
+            "detailed_paper_summary",
+            "methodology",
+            "participants",
+            "doi",
+            "important_references",
+            "journal_or_source",
+        }
         for index, (column, label) in enumerate(EXPORT_COLUMN_OPTIONS):
             checkbox = QCheckBox(label)
-            checkbox.setChecked(True)
+            checkbox.setChecked(column in preselected_columns)
             checkbox.setToolTip(column)
             self.column_checks[column] = checkbox
             columns_layout.addWidget(checkbox, index // 2, index % 2)
@@ -233,7 +241,6 @@ class SettingsPanel(QWidget):
         for combo in (
             self.output_format,
             self.duplicate_behavior,
-            self.extraction_mode,
             self.summary_length,
             self.context_length,
         ):
@@ -247,7 +254,6 @@ class SettingsPanel(QWidget):
         form.addRow("", self.select_excel_button)
         form.addRow("Duplicate behavior", self.duplicate_behavior)
         form.addRow("", self.duplicate_help)
-        form.addRow("Text extraction mode", self.extraction_mode)
         form.addRow("Summary length", self.summary_length)
         form.addRow("Model context", self.context_length)
         form.addRow("", self.context_help)
@@ -266,7 +272,6 @@ class SettingsPanel(QWidget):
             "output_name": output_name,
             "update_existing": self.update_existing.isChecked(),
             "duplicate_behavior": self.duplicate_behavior.currentText(),
-            "extraction_mode": self.extraction_mode.currentText(),
             "summary_length": self.summary_length.currentText(),
             "context_length": int(self.context_length.currentData()),
             "output_columns": self.selected_output_columns(),

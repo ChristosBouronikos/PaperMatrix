@@ -11,7 +11,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import QObject, QThread, Signal, Slot
+import requests
+from PySide6.QtCore import QObject, QThread, Qt, Signal, Slot
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
@@ -50,7 +51,6 @@ class ProcessingSettings:
     output_name: str
     update_existing: bool
     duplicate_behavior: str
-    extraction_mode: str
     summary_length: str
     context_length: int
     output_columns: List[str]
@@ -104,15 +104,7 @@ class PaperProcessingWorker(QObject):
             self.batch_progress.emit(processed_count, total_count, f"Processing {pdf_index} of {total_count}: {pdf_path.name}")
             self._emit_progress(pdf_path, "Extracting text", "Reading PDF", 0, "", started)
             try:
-                visual_enabled = (
-                    self.settings.extraction_mode == "Text extraction with visual fallback"
-                    and OllamaManager.is_vision_model(self.settings.model_name)
-                )
-                extracted = extractor.extract(
-                    pdf_path,
-                    visual_fallback=visual_enabled,
-                    vision_text_callback=analyzer.image_page_to_text if visual_enabled else None,
-                )
+                extracted = extractor.extract(pdf_path)
                 warnings.extend(extracted.warnings)
                 self._emit_progress(
                     pdf_path,
@@ -208,10 +200,11 @@ class PaperProcessingWorker(QObject):
                     started,
                 )
             except Exception as exc:
+                message = self._error_message(exc)
                 logger.exception("Processing failed for %s", pdf_path)
-                self.failed.emit(str(pdf_path), str(exc))
-                self.log.emit(f"Failed: {pdf_path.name}: {exc}")
-                failed_row = self._failed_row(pdf_path, exc)
+                self.failed.emit(str(pdf_path), message)
+                self.log.emit(f"Failed: {pdf_path.name}: {message}")
+                failed_row = self._failed_row(pdf_path, message)
                 rows.append(self._output_row(failed_row.full_dict()))
                 detector.update_rows(rows)
                 try:
@@ -235,7 +228,11 @@ class PaperProcessingWorker(QObject):
                     self.log.emit(f"{message} Technical detail: {write_exc}")
                 processed_count += 1
                 self.batch_progress.emit(processed_count, total_count, f"Failed {pdf_index} of {total_count}: {pdf_path.name}")
-                self._emit_progress(pdf_path, "Failed", str(exc), 0, str(exc), started)
+                self._emit_progress(pdf_path, "Failed", message, 0, message, started)
+            try:
+                ollama.unload_model(self.settings.model_name)
+            except Exception as unload_exc:
+                logger.warning("Could not explicitly unload model after PDF: %s", unload_exc)
 
         self.finished.emit(output_paths)
 
@@ -264,7 +261,25 @@ class PaperProcessingWorker(QObject):
             return "update" if self._duplicate_decision else "skip"
         return "skip"
 
-    def _failed_row(self, pdf_path: Path, exc: Exception) -> PaperRow:
+    def _error_message(self, exc: Exception) -> str:
+        if isinstance(exc, requests.exceptions.Timeout) or "Read timed out" in str(exc):
+            return (
+                "Ollama did not finish the model response before the timeout. "
+                "Try the same file again, use Concise or Standard summary length, lower Model context, "
+                "or use a smaller model."
+            )
+        exc_str = str(exc)
+        if "Ollama server error" in exc_str and "500" in exc_str:
+            return (
+                "Ollama server error (500). This usually means:\n"
+                "1. Ollama process crashed - Try restarting Ollama\n"
+                "2. Out of memory - Try closing other apps or switching to a smaller model\n"
+                "3. Model issue - Try testing or reinstalling the model\n"
+                f"\nDetails: {exc_str[:200]}"
+            )
+        return exc_str
+
+    def _failed_row(self, pdf_path: Path, message: str) -> PaperRow:
         file_hash = ""
         try:
             file_hash = compute_sha256(pdf_path)
@@ -287,7 +302,7 @@ class PaperProcessingWorker(QObject):
             pdf_filename=pdf_path.name,
             pdf_path=str(pdf_path),
             extraction_status="failed",
-            notes_or_warnings=str(exc),
+            notes_or_warnings=message,
             file_hash=file_hash,
         )
 
@@ -307,7 +322,7 @@ class PaperProcessingWorker(QObject):
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("PaperMatrix: Research Paper CSV Builder")
+        self.setWindowTitle("PaperMatrix")
         self.resize(1180, 780)
         self.ollama = OllamaManager()
         self.selected_folder: Optional[Path] = None
@@ -318,62 +333,92 @@ class MainWindow(QMainWindow):
         root = QWidget()
         self.setCentralWidget(root)
         layout = QVBoxLayout(root)
+        layout.setContentsMargins(16, 12, 16, 8)
 
+        # Header
+        header_row = QHBoxLayout()
         title = QLabel("PaperMatrix")
-        title.setStyleSheet("font-size: 24px; font-weight: 700;")
-        subtitle = QLabel("Local Research Paper Summarizer and Literature Matrix Builder")
-        subtitle.setStyleSheet("color: #475569;")
-        layout.addWidget(title)
+        title.setObjectName("appTitle")
+        credit = QLabel("by Bouronikos Christos")
+        credit.setObjectName("appCredit")
+        header_row.addWidget(title)
+        header_row.addWidget(credit)
+        header_row.addStretch()
+
+        subtitle = QLabel("Local Research Paper Summarizer & Literature Matrix Builder")
+        subtitle.setObjectName("appSubtitle")
+        layout.addLayout(header_row)
         layout.addWidget(subtitle)
+        layout.addSpacing(6)
 
         self.tabs = QTabWidget()
+        self.tabs.setElideMode(Qt.ElideNone)
         layout.addWidget(self.tabs)
 
+        # Tab 1: Setup (merged setup + model + files + settings)
+        setup_page = QWidget()
+        setup_outer = QVBoxLayout(setup_page)
+        setup_outer.setContentsMargins(0, 0, 0, 0)
+
+        # Top row: Ollama setup + Model
+        top_split = QSplitter()
         self.setup_panel = SetupPanel()
         self.model_panel = ModelPanel()
-        setup_split = QSplitter()
-        setup_split.addWidget(self.setup_panel)
-        setup_split.addWidget(self.model_panel)
-        self.tabs.addTab(setup_split, "1) Setup model")
+        top_split.addWidget(self.setup_panel)
+        top_split.addWidget(self.model_panel)
+        setup_outer.addWidget(top_split, 1)
 
-        files_page = QWidget()
-        files_layout = QHBoxLayout(files_page)
+        # Bottom row: Files + Settings
+        bottom_split = QSplitter()
         self.file_panel = FileInputPanel()
         self.settings_panel = SettingsPanel()
-        files_layout.addWidget(self.file_panel, 3)
-        files_layout.addWidget(self.settings_panel, 2)
-        self.tabs.addTab(files_page, "2) File settings")
+        bottom_split.addWidget(self.file_panel)
+        bottom_split.addWidget(self.settings_panel)
+        setup_outer.addWidget(bottom_split, 2)
 
+        self.tabs.addTab(setup_page, "⚙ Setup")
+
+        # Tab 2: Processing
         processing_page = QWidget()
         processing_layout = QVBoxLayout(processing_page)
         self.processing_panel = ProcessingPanel()
         processing_layout.addWidget(self.processing_panel)
         action_row = QHBoxLayout()
-        self.start_button = QPushButton("Start processing")
+        self.start_button = QPushButton("▶  Start Processing")
         self.start_button.setObjectName("startProcessingButton")
-        self.cancel_button = QPushButton("Cancel processing")
+        self.cancel_button = QPushButton("Cancel")
+        self.cancel_button.setObjectName("cancelButton")
         self.cancel_button.setEnabled(False)
         action_row.addWidget(self.start_button)
         action_row.addWidget(self.cancel_button)
         processing_layout.addLayout(action_row)
-        self.tabs.addTab(processing_page, "3) Processing")
+        self.tabs.addTab(processing_page, "⏳ Processing")
 
+        # Tab 3: Results
         results_page = QWidget()
         results_layout = QVBoxLayout(results_page)
         self.log_view = QTextEdit()
         self.log_view.setReadOnly(True)
         results_layout.addWidget(self.log_view)
         result_buttons = QHBoxLayout()
-        self.open_folder_button = QPushButton("Open output folder")
-        self.open_csv_button = QPushButton("Open CSV")
-        self.open_excel_button = QPushButton("Open Excel")
-        self.export_log_button = QPushButton("Export log")
+        self.open_folder_button = QPushButton("📁  Open Folder")
+        self.open_csv_button = QPushButton("📄  Open CSV")
+        self.open_excel_button = QPushButton("📊  Open Excel")
+        self.export_log_button = QPushButton("💾  Export Log")
         result_buttons.addWidget(self.open_folder_button)
         result_buttons.addWidget(self.open_csv_button)
         result_buttons.addWidget(self.open_excel_button)
         result_buttons.addWidget(self.export_log_button)
         results_layout.addLayout(result_buttons)
-        self.tabs.addTab(results_page, "4) Results log")
+        self.tabs.addTab(results_page, "📋 Results")
+
+        # Status bar
+        self.status_ollama = QLabel("Ollama: checking...")
+        self.status_model = QLabel("")
+        self.status_context = QLabel("")
+        self.statusBar().addPermanentWidget(self.status_ollama)
+        self.statusBar().addPermanentWidget(self.status_model)
+        self.statusBar().addPermanentWidget(self.status_context)
 
         self._connect_signals()
         self._apply_style()
@@ -383,9 +428,11 @@ class MainWindow(QMainWindow):
         self.setup_panel.install_requested.connect(self.install_ollama)
         self.setup_panel.start_requested.connect(self.start_ollama)
         self.setup_panel.check_requested.connect(self.check_ollama)
+        self.setup_panel.shutdown_requested.connect(self.shutdown_ollama)
         self.model_panel.model_changed.connect(lambda _: self.check_ollama())
         self.model_panel.check_models_requested.connect(self.check_installed_models)
         self.model_panel.pull_requested.connect(self.pull_model)
+        self.model_panel.delete_requested.connect(self.delete_model)
         self.model_panel.test_requested.connect(self.test_model)
         self.file_panel.select_files_requested.connect(self.select_pdf_files)
         self.file_panel.select_folder_requested.connect(self.select_folder)
@@ -398,52 +445,158 @@ class MainWindow(QMainWindow):
         self.open_excel_button.clicked.connect(lambda: self.open_output("xlsx"))
         self.export_log_button.clicked.connect(self.export_log)
 
+    def _update_status_bar(self, status=None) -> None:
+        if status is None:
+            status = self.ollama.check_status(self.model_panel.selected_model())
+        indicator = "🟢" if status.running else "🔴"
+        self.status_ollama.setText(f"  {indicator} Ollama: {'running' if status.running else 'stopped'}  ")
+        self.status_model.setText(f"  Model: {self.model_panel.selected_model()}  ")
+        ctx_combo = self.settings_panel.context_length
+        ctx_label = ctx_combo.currentText().split("(")[0].strip() if ctx_combo.currentIndex() >= 0 else ""
+        self.status_context.setText(f"  Context: {ctx_label}  ")
+
     def _apply_style(self) -> None:
-        self.setStyleSheet(
-            """
-            QWidget { font-size: 13px; }
-            QPushButton { padding: 7px 10px; }
+        self.setStyleSheet("""
+            /* ── Base ── */
+            QMainWindow, QWidget { background: #1e1e2e; color: #cdd6f4; font-size: 13px; }
+            QLabel { color: #cdd6f4; }
+            QLabel#appTitle { font-size: 22px; font-weight: 700; color: #cba6f7; }
+            QLabel#appCredit { font-size: 13px; color: #a6adc8; margin-left: 8px; margin-top: 6px; }
+            QLabel#appSubtitle { font-size: 13px; color: #a6adc8; margin-bottom: 4px; }
+
+            /* ── Tabs ── */
+            QTabWidget::pane { border: 1px solid #45475a; border-radius: 6px; background: #1e1e2e; }
+            QTabBar::tab {
+                background: #313244; color: #a6adc8; padding: 8px 14px;
+                border: 1px solid #45475a; border-bottom: none; border-top-left-radius: 6px; border-top-right-radius: 6px;
+                margin-right: 2px;
+            }
+            QTabBar::tab:selected { background: #1e1e2e; color: #cba6f7; font-weight: 600; border-bottom: 2px solid #cba6f7; }
+            QTabBar::tab:hover:!selected { background: #45475a; }
+
+            /* ── Buttons ── */
+            QPushButton {
+                padding: 8px 14px; border-radius: 6px; font-weight: 600;
+                background: #313244; border: 1px solid #45475a; color: #cdd6f4;
+            }
+            QPushButton:hover { background: #45475a; }
+            QPushButton:pressed { background: #585b70; }
+            QPushButton:disabled { background: #313244; color: #585b70; border-color: #313244; }
+
             QPushButton#selectPdfFilesButton, QPushButton#selectFolderButton {
-                background: #eff6ff;
-                border: 1px solid #93c5fd;
-                border-radius: 4px;
-                color: #1e3a8a;
-                font-weight: 600;
+                background: #1e3a5f; border: 1px solid #89b4fa; color: #89b4fa;
             }
-            QPushButton#selectPdfFilesButton:hover, QPushButton#selectFolderButton:hover {
-                background: #dbeafe;
-            }
+            QPushButton#selectPdfFilesButton:hover, QPushButton#selectFolderButton:hover { background: #264a73; }
+
             QPushButton#startProcessingButton {
-                background: #ecfdf5;
-                border: 1px solid #86efac;
-                border-radius: 4px;
-                color: #166534;
-                font-weight: 700;
+                background: #1a4731; border: 1px solid #a6e3a1; color: #a6e3a1; font-size: 14px;
             }
-            QPushButton#startProcessingButton:hover { background: #dcfce7; }
+            QPushButton#startProcessingButton:hover { background: #245c3e; }
+            QPushButton#startProcessingButton:disabled { background: #313244; color: #585b70; border-color: #313244; }
+
+            QPushButton#cancelButton {
+                background: #4a1f1f; border: 1px solid #f38ba8; color: #f38ba8;
+            }
+            QPushButton#cancelButton:hover { background: #5c2929; }
+
             QPushButton#checkAgainButton {
-                background: #f8fafc;
-                border: 1px solid #64748b;
-                border-radius: 4px;
-                color: #334155;
-                font-weight: 600;
+                background: #313244; border: 1px solid #6c7086; color: #bac2de;
             }
-            QPushButton#checkAgainButton:hover { background: #e2e8f0; }
-            QGroupBox { font-weight: 600; margin-top: 8px; }
-            QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 4px; }
-            QLineEdit, QComboBox, QTextEdit, QListWidget, QTableWidget {
-                border: 1px solid #cbd5e1;
-                border-radius: 4px;
-                padding: 4px;
+            QPushButton#checkAgainButton:hover { background: #45475a; }
+
+            QPushButton#shutdownOllamaButton {
+                background: #4a3420; border: 1px solid #fab387; color: #fab387;
             }
-            """
-        )
+            QPushButton#shutdownOllamaButton:hover { background: #5c4029; }
+
+            QPushButton#deleteModelButton {
+                background: #4a1f1f; border: 1px solid #f38ba8; color: #f38ba8;
+            }
+            QPushButton#deleteModelButton:hover { background: #5c2929; }
+
+            /* ── Inputs ── */
+            QLineEdit, QComboBox, QTextEdit, QListWidget {
+                background: #313244; border: 1px solid #45475a; border-radius: 5px;
+                padding: 5px 8px; color: #cdd6f4; selection-background-color: #585b70;
+            }
+            QLineEdit:focus, QComboBox:focus, QTextEdit:focus {
+                border-color: #cba6f7;
+            }
+            QComboBox::drop-down { border: none; padding-right: 8px; }
+            QComboBox QAbstractItemView {
+                background: #313244; border: 1px solid #45475a; color: #cdd6f4;
+                selection-background-color: #45475a;
+            }
+
+            /* ── Groups ── */
+            QGroupBox {
+                font-weight: 600; margin-top: 10px; border: 1px solid #45475a;
+                border-radius: 6px; padding-top: 14px; color: #cba6f7;
+            }
+            QGroupBox::title {
+                subcontrol-origin: margin; left: 10px; padding: 0 6px; color: #cba6f7;
+            }
+
+            /* ── Table ── */
+            QTableWidget {
+                background: #1e1e2e; alternate-background-color: #262637;
+                border: 1px solid #45475a; border-radius: 5px;
+                gridline-color: #313244; color: #cdd6f4;
+            }
+            QTableWidget::item { padding: 4px; }
+            QTableWidget::item:selected { background: #45475a; }
+            QHeaderView::section {
+                background: #313244; color: #cba6f7; font-weight: 600;
+                border: none; border-bottom: 2px solid #45475a; padding: 6px;
+            }
+
+            /* ── Progress ── */
+            QProgressBar {
+                background: #313244; border: 1px solid #45475a; border-radius: 5px;
+                text-align: center; color: #cdd6f4; min-height: 22px;
+            }
+            QProgressBar::chunk { background: #cba6f7; border-radius: 4px; }
+
+            /* ── Splitter ── */
+            QSplitter::handle { background: #45475a; width: 2px; height: 2px; }
+
+            /* ── Scrollbar ── */
+            QScrollBar:vertical {
+                background: #1e1e2e; width: 10px; border: none; border-radius: 5px;
+            }
+            QScrollBar::handle:vertical {
+                background: #45475a; min-height: 30px; border-radius: 5px;
+            }
+            QScrollBar::handle:vertical:hover { background: #585b70; }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+            QScrollBar:horizontal {
+                background: #1e1e2e; height: 10px; border: none; border-radius: 5px;
+            }
+            QScrollBar::handle:horizontal {
+                background: #45475a; min-width: 30px; border-radius: 5px;
+            }
+            QScrollBar::handle:horizontal:hover { background: #585b70; }
+            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
+
+            /* ── Checkbox ── */
+            QCheckBox { color: #cdd6f4; spacing: 6px; }
+            QCheckBox::indicator {
+                width: 16px; height: 16px; border: 1px solid #45475a;
+                border-radius: 3px; background: #313244;
+            }
+            QCheckBox::indicator:checked { background: #cba6f7; border-color: #cba6f7; }
+
+            /* ── Status bar ── */
+            QStatusBar { background: #181825; color: #a6adc8; border-top: 1px solid #313244; }
+            QStatusBar QLabel { color: #a6adc8; font-size: 12px; padding: 2px 8px; }
+        """)
 
     @Slot()
     def check_ollama(self) -> None:
         status = self.ollama.check_status(self.model_panel.selected_model())
         self.setup_panel.update_status(status)
         self.model_panel.set_installed_models(status.installed_models)
+        self._update_status_bar(status)
         self.append_log(
             f"Ollama status: {'installed' if status.installed else 'not installed'}, "
             f"{'running' if status.running else 'not running'}, version {status.version}"
@@ -469,6 +622,22 @@ class MainWindow(QMainWindow):
         self.check_ollama()
 
     @Slot()
+    def shutdown_ollama(self) -> None:
+        unloaded, stopped = self.ollama.shutdown()
+        if unloaded:
+            self.append_log(f"Unloaded Ollama models: {', '.join(unloaded)}.")
+        else:
+            self.append_log("No loaded Ollama models were detected.")
+        if stopped:
+            self.append_log("Stopped Ollama processes.")
+        else:
+            self.append_log("No Ollama process was stopped.")
+        time.sleep(0.5)
+        self.check_ollama()
+        if self.ollama.is_server_running():
+            QMessageBox.warning(self, "Ollama", "Ollama still appears to be running.")
+
+    @Slot()
     def check_installed_models(self) -> None:
         models = self.ollama.installed_models()
         self.model_panel.set_installed_models(models)
@@ -480,6 +649,26 @@ class MainWindow(QMainWindow):
             self.append_log(f"Opened a terminal window to download {model_name}.")
         else:
             QMessageBox.warning(self, "Model download", "Could not open a terminal window for model download.")
+
+    @Slot(str)
+    def delete_model(self, model_name: str) -> None:
+        if not model_name:
+            return
+        confirm = QMessageBox.question(
+            self,
+            "Delete downloaded model",
+            f"Delete the downloaded Ollama model {model_name} from disk?\n\n"
+            "You can download it again later if needed.",
+        )
+        if confirm != QMessageBox.Yes:
+            return
+
+        ok, message = self.ollama.delete_model(model_name)
+        self.append_log(message)
+        if ok:
+            self.check_ollama()
+        else:
+            QMessageBox.warning(self, "Delete downloaded model", message)
 
     @Slot(str)
     def test_model(self, model_name: str) -> None:
@@ -556,7 +745,6 @@ class MainWindow(QMainWindow):
             output_name=values["output_name"],
             update_existing=values["update_existing"],
             duplicate_behavior=values["duplicate_behavior"],
-            extraction_mode=values["extraction_mode"],
             summary_length=values["summary_length"],
             context_length=values["context_length"],
             output_columns=values["output_columns"],
@@ -564,6 +752,7 @@ class MainWindow(QMainWindow):
         self.append_log(f"Processing started with model {settings.model_name} and context {settings.context_length}.")
         logger.info("Selected files: %s", [str(path) for path in pdfs])
         self.processing_panel.set_files([str(path) for path in pdfs])
+        self.start_button.setText("Processing...")
         self.start_button.setEnabled(False)
         self.cancel_button.setEnabled(True)
 
@@ -582,7 +771,7 @@ class MainWindow(QMainWindow):
         self.worker_thread.finished.connect(self.worker_thread.deleteLater)
         self.worker.duplicate_prompt.connect(self.on_duplicate_prompt)
         self.worker_thread.start()
-        self.tabs.setCurrentIndex(2)
+        self.tabs.setCurrentIndex(1)
 
     @Slot()
     def cancel_processing(self) -> None:
@@ -602,13 +791,14 @@ class MainWindow(QMainWindow):
     @Slot(list)
     def on_processing_finished(self, output_paths: List[str]) -> None:
         self.output_paths = [Path(path) for path in output_paths]
+        self.start_button.setText("▶  Start Processing")
         self.start_button.setEnabled(True)
         self.cancel_button.setEnabled(False)
         self.append_log("Processing finished.")
         if self.output_paths:
             for path in self.output_paths:
                 self.append_log(f"Output saved: {path}")
-        self.tabs.setCurrentIndex(3)
+        self.tabs.setCurrentIndex(2)
 
     @Slot(object, object, object)
     def on_duplicate_prompt(self, row: Dict[str, str], duplicate: DuplicateMatch, worker: PaperProcessingWorker) -> None:

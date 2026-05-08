@@ -2,15 +2,39 @@
 # Email: chrisbouronikos@gmail.com
 # Support development: https://paypal.me/christosbouronikos
 
+# ── Python ──────────────────────────────
 .venv/
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+*.egg
+
+# ── Testing ─────────────────────────────
 .pytest_cache/
-.DS_Store
-.Rhistory
+.coverage
+htmlcov/
+
+# ── PaperMatrix runtime ──────────────────
 test_folder/
 papermatrix/logs/*.log
 *.backup_*.csv
 *.backup_*.xlsx
 .*.tmp.csv
 .*.tmp.xlsx
+example/*.csv
+example/*.xlsx
+
+# ── macOS ────────────────────────────────
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# ── IDEs ─────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo

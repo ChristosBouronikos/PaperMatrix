@@ -15,14 +15,12 @@ from typing import Any, Dict, List, Literal, Optional
 
 import requests
 
-from .schemas import VISION_MODELS
 from .utils import open_url, open_visible_terminal, parse_version_tuple
 
 logger = logging.getLogger(__name__)
 
 OLLAMA_DOWNLOAD_URL = "https://ollama.com/download"
 OLLAMA_API_BASE = "http://localhost:11434"
-MIN_QWEN3_VL_VERSION = (0, 12, 7)
 
 
 @dataclass
@@ -36,13 +34,10 @@ class OllamaStatus:
 
 
 class OllamaManager:
-    def __init__(self, base_url: str = OLLAMA_API_BASE, timeout: int = 120):
+    def __init__(self, base_url: str = OLLAMA_API_BASE, timeout: int = 600):
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
 
-    @staticmethod
-    def is_vision_model(model_name: str) -> bool:
-        return model_name in VISION_MODELS
 
     def executable_path(self) -> str:
         return shutil.which("ollama") or ""
@@ -102,9 +97,6 @@ class OllamaManager:
         running = self.is_server_running()
         version_text = self.version() if installed else "Not detected"
         warnings: List[str] = []
-        if selected_model.startswith("qwen3-vl") and installed:
-            if parse_version_tuple(version_text) < MIN_QWEN3_VL_VERSION:
-                warnings.append("Qwen3-VL requires Ollama 0.12.7 or newer.")
         status = OllamaStatus(
             installed=installed,
             running=running,
@@ -170,6 +162,46 @@ class OllamaManager:
         executable = self.executable_path() or "ollama"
         command = f"{executable} pull {model_name}"
         return open_visible_terminal(command, f"Download {model_name}")
+
+    def delete_model(self, model_name: str) -> tuple[bool, str]:
+        if not model_name:
+            return False, "No model selected."
+
+        self.unload_model(model_name)
+
+        if self.is_server_running():
+            try:
+                response = requests.delete(
+                    f"{self.base_url}/api/delete",
+                    json={"model": model_name},
+                    timeout=60,
+                )
+                if response.ok:
+                    return True, f"Deleted downloaded model {model_name}."
+                if response.status_code != 404:
+                    detail = response.text.strip() or response.reason
+                    return False, f"Could not delete {model_name}: {detail}"
+            except Exception:
+                logger.exception("Could not delete Ollama model via API: %s", model_name)
+
+        executable = self.executable_path()
+        if not executable:
+            return False, "Ollama is not installed."
+        try:
+            result = subprocess.run(
+                [executable, "rm", model_name],
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+            output = (result.stdout or result.stderr).strip()
+            if result.returncode == 0:
+                return True, f"Deleted downloaded model {model_name}."
+            return False, output or f"Could not delete downloaded model {model_name}."
+        except Exception as exc:
+            logger.exception("Could not delete Ollama model via CLI: %s", model_name)
+            return False, f"Could not delete downloaded model {model_name}: {exc}"
 
     def unload_model(self, model_name: str) -> bool:
         if not model_name or not self.is_server_running():
@@ -263,15 +295,41 @@ class OllamaManager:
         }
         if response_format:
             payload["format"] = response_format
-        response = requests.post(
-            f"{self.base_url}/api/chat",
-            json=payload,
-            timeout=timeout or self.timeout,
-        )
-        response.raise_for_status()
-        data = response.json()
-        content = data.get("message", {}).get("content", "")
-        return str(content)
+        
+        # Retry logic for transient failures
+        max_retries = 1
+        for attempt in range(max_retries + 1):
+            try:
+                response = requests.post(
+                    f"{self.base_url}/api/chat",
+                    json=payload,
+                    timeout=timeout or self.timeout,
+                )
+                response.raise_for_status()
+                data = response.json()
+                content = data.get("message", {}).get("content", "")
+                return str(content)
+            except requests.exceptions.Timeout:
+                logger.error("Chat request timeout (attempt %d/%d) for model %s", attempt + 1, max_retries + 1, model_name)
+                if attempt < max_retries:
+                    time.sleep(1)
+                    continue
+                raise
+            except requests.exceptions.HTTPError as e:
+                if e.response.status_code == 500:
+                    logger.error("Ollama server error (attempt %d/%d): %s", attempt + 1, max_retries + 1, e.response.text)
+                    if attempt < max_retries:
+                        time.sleep(1)
+                        continue
+                    # Provide helpful diagnostic info
+                    raise RuntimeError(
+                        f"Ollama server error (500). Possible causes:\n"
+                        f"1. Ollama process crashed - check if Ollama is still running\n"
+                        f"2. Out of memory - reduce model size or close other applications\n"
+                        f"3. Model issue - try testing model in Ollama UI\n"
+                        f"Error details: {e.response.text}"
+                    ) from e
+                raise
 
     def test_model(self, model_name: str) -> tuple[bool, str]:
         if not self.is_server_running():

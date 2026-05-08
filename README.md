@@ -84,6 +84,7 @@ When the app opens, check the Setup panel.
 - Click **1) Install Ollama (once)** to check for Ollama and run installation in a terminal if needed.
 - Click **2) Start Ollama** if the server is not running.
 - Click **Check again** after installation.
+- Click **Unload all models and kill Ollama process** when you want to free model memory and stop Ollama completely.
 
 Ollama model downloads can be large and may take time.
 
@@ -98,7 +99,7 @@ Available choices:
 
 Larger models usually produce better summaries but need more RAM and disk space.
 
-Use **Download selected model** to download a model. Use **Test selected model** before processing PDFs.
+The default model is `gemma4:e2b` because it is the fastest option for normal text-based PDFs. Use **Download selected model** to download a model. Use **Test selected model** before processing PDFs. Use **Delete selected downloaded model** to remove a downloaded model from disk when you need to save space.
 
 The **Model context** setting controls how much text Ollama can consider in one request. `Boosted (16k)` is the default. Larger settings such as `32k` or `64k` can improve long-paper summaries, but they use more RAM and may be slower or fail on smaller computers.
 
@@ -153,7 +154,10 @@ Select a model and click **Download selected model**.
 Close the spreadsheet in Excel and run processing again.
 
 **PDF text is limited**  
-The PDF may be scanned or image-heavy. Try a Qwen3-VL model and enable visual fallback. This can be slow.
+The PDF may be scanned or image-heavy. Try a Qwen3-VL model and enable visual fallback only when needed. Text extraction with visual fallback is much slower because image pages require vision model calls.
+
+**Ollama request timed out**  
+Large PDFs, long summaries, high model context, or slower models can take several minutes. PaperMatrix waits up to 10 minutes for analysis requests. If a file still times out, try **Concise** or **Standard** summary length, lower **Model context**, or use a smaller model.
 
 **A file fails**  
 PaperMatrix logs the error, marks that file as failed, and continues with the remaining PDFs.

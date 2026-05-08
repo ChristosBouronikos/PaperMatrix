@@ -20,15 +20,13 @@ from papermatrix.core.schemas import MODEL_OPTIONS
 
 MODEL_HELP = {
     "gemma4:e2b": "fastest, lighter, suitable for smaller computers",
-    "gemma4:e4b": "stronger reasoning, better summaries, heavier",
-    "qwen3-vl:4b": "good for visual or scanned PDFs, moderate size",
-    "qwen3-vl:8b": "stronger visual understanding, heavier",
 }
 
 
 class ModelPanel(QWidget):
     check_models_requested = Signal()
     pull_requested = Signal(str)
+    delete_requested = Signal(str)
     test_requested = Signal(str)
     model_changed = Signal(str)
 
@@ -40,7 +38,7 @@ class ModelPanel(QWidget):
 
         self.model_combo = QComboBox()
         self.model_combo.addItems(MODEL_OPTIONS)
-        self.model_combo.setCurrentText("qwen3-vl:4b")
+        self.model_combo.setCurrentText("gemma4:e2b")
         self.helper_label = QLabel()
         self.helper_label.setWordWrap(True)
         self.installed_models = QTextEdit()
@@ -48,7 +46,9 @@ class ModelPanel(QWidget):
         self.installed_models.setMaximumHeight(90)
 
         self.check_models_button = QPushButton("Check installed models")
-        self.pull_button = QPushButton("3) Donwload selected model")
+        self.pull_button = QPushButton("3) Download selected model")
+        self.delete_button = QPushButton("Delete selected downloaded model")
+        self.delete_button.setObjectName("deleteModelButton")
         self.test_button = QPushButton("Test selected model")
 
         group_layout.addWidget(QLabel("Selected Ollama model"))
@@ -56,6 +56,7 @@ class ModelPanel(QWidget):
         group_layout.addWidget(self.helper_label)
         group_layout.addWidget(self.check_models_button)
         group_layout.addWidget(self.pull_button)
+        group_layout.addWidget(self.delete_button)
         group_layout.addWidget(self.test_button)
         group_layout.addWidget(QLabel("Installed models"))
         group_layout.addWidget(self.installed_models)
@@ -65,6 +66,7 @@ class ModelPanel(QWidget):
         self.model_combo.currentTextChanged.connect(self._on_model_changed)
         self.check_models_button.clicked.connect(self.check_models_requested.emit)
         self.pull_button.clicked.connect(lambda: self.pull_requested.emit(self.selected_model()))
+        self.delete_button.clicked.connect(lambda: self.delete_requested.emit(self.selected_model()))
         self.test_button.clicked.connect(lambda: self.test_requested.emit(self.selected_model()))
         self._on_model_changed(self.selected_model())
 

@@ -8,7 +8,7 @@ import logging
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import Dict, List
 
 from .reference_extractor import extract_references
 from .utils import compute_sha256, join_warnings, truncate_text
@@ -97,7 +97,7 @@ def extract_abstract(full_text: str, sections: Dict[str, str]) -> str:
     return ""
 
 
-def extract_section_group(sections: Dict[str, str], names: List[str], max_chars: int = 12000) -> str:
+def extract_section_group(sections: Dict[str, str], names: List[str], max_chars: int = 8000) -> str:
     parts = []
     for name in names:
         text = sections.get(name, "")
@@ -107,12 +107,7 @@ def extract_section_group(sections: Dict[str, str], names: List[str], max_chars:
 
 
 class PDFExtractor:
-    def extract(
-        self,
-        pdf_path: Path,
-        visual_fallback: bool = False,
-        vision_text_callback: Optional[Callable[[int, bytes], str]] = None,
-    ) -> ExtractedPaperText:
+    def extract(self, pdf_path: Path) -> ExtractedPaperText:
         pdf_path = Path(pdf_path)
         file_hash = compute_sha256(pdf_path)
         warnings: List[str] = []
@@ -131,22 +126,7 @@ class PDFExtractor:
                 full_text = "\n\n".join(page.text for page in pages)
                 poor_text = is_poor_text(full_text, len(pages))
                 if poor_text:
-                    warnings.append("Scanned or image-heavy PDF detected.")
-                    if visual_fallback and vision_text_callback:
-                        logger.info("Attempting visual fallback for %s", pdf_path)
-                        visual_pages: List[PageText] = []
-                        for page_index, page in enumerate(document, start=1):
-                            if page_index > 8:
-                                warnings.append("Visual fallback limited to first 8 pages.")
-                                break
-                            pixmap = page.get_pixmap(matrix=fitz.Matrix(1.5, 1.5), alpha=False)
-                            page_text = vision_text_callback(page_index, pixmap.tobytes("png"))
-                            visual_pages.append(PageText(page_index, page_text))
-                        if visual_pages:
-                            pages = visual_pages
-                            full_text = "\n\n".join(page.text for page in pages)
-                            poor_text = is_poor_text(full_text, len(pages))
-                            warnings.append("Text extracted with visual fallback.")
+                    warnings.append("PDF has very little extractable text.")
         except Exception:
             logger.exception("Failed to extract PDF text from %s", pdf_path)
             raise
@@ -172,8 +152,8 @@ class PDFExtractor:
                 "Data Analysis",
             ],
         )
-        results_text = extract_section_group(sections, ["Results", "Findings"], 12000)
-        discussion_text = extract_section_group(sections, ["Discussion", "Conclusion", "Limitations"], 12000)
+        results_text = extract_section_group(sections, ["Results", "Findings"], 8000)
+        discussion_text = extract_section_group(sections, ["Discussion", "Conclusion", "Limitations"], 8000)
         return ExtractedPaperText(
             pdf_path=pdf_path,
             file_hash=file_hash,
@@ -182,14 +162,14 @@ class PDFExtractor:
             page_count=len(pages),
             poor_text=poor_text,
             warnings=warnings,
-            first_pages_text=truncate_text(first_pages_text, 12000),
+            first_pages_text=truncate_text(first_pages_text, 6000),
             abstract_text=abstract_text,
             methods_text=methods_text,
             results_text=results_text,
             discussion_text=discussion_text,
             sections=sections,
             references_text=reference_result.references_text,
-            full_text_excerpted_or_chunked=truncate_text(full_text, 60000),
+            full_text_excerpted_or_chunked=truncate_text(full_text, 30000),
         )
 
     @staticmethod
