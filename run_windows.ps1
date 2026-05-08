@@ -2,27 +2,90 @@
 # Email: chrisbouronikos@gmail.com
 # Support development: https://paypal.me/christosbouronikos
 
+# Run with: right-click → "Run with PowerShell"
+# Or from a terminal: powershell -ExecutionPolicy Bypass -File run_windows.ps1
+
 $ErrorActionPreference = "Stop"
 Set-Location -Path $PSScriptRoot
 
+Write-Host "============================================" -ForegroundColor Cyan
+Write-Host " PaperMatrix - Starting up..." -ForegroundColor Cyan
+Write-Host "============================================"
+Write-Host ""
+
+# ── Step 1: Find a suitable Python (3.11+) ──────────────────────────────────
+$PYTHON_BIN = $null
+
+foreach ($candidate in @("py", "python", "python3")) {
+    try {
+        $found = Get-Command $candidate -ErrorAction SilentlyContinue
+        if ($found) {
+            $ok = & $candidate -c "import sys; sys.exit(0 if sys.version_info >= (3,11) else 1)" 2>$null
+            if ($LASTEXITCODE -eq 0) {
+                $PYTHON_BIN = $candidate
+                break
+            }
+        }
+    } catch { }
+}
+
+if (-not $PYTHON_BIN) {
+    Write-Host ""
+    Write-Host "ERROR: Python 3.11 or newer was not found on this system." -ForegroundColor Red
+    Write-Host ""
+    Write-Host "Please install Python from: https://www.python.org/downloads/" -ForegroundColor Yellow
+    Write-Host "Make sure to check 'Add Python to PATH' during installation." -ForegroundColor Yellow
+    Write-Host ""
+    Read-Host "Press Enter to exit"
+    exit 1
+}
+
+$pyVersion = & $PYTHON_BIN --version
+Write-Host "[OK] Found Python: $PYTHON_BIN ($pyVersion)" -ForegroundColor Green
+
+# ── Step 2: Create / validate the virtual environment ───────────────────────
 if (Test-Path ".venv\Scripts\python.exe") {
-    & ".\.venv\Scripts\python.exe" -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)"
+    & ".\.venv\Scripts\python.exe" -c "import sys; sys.exit(0 if sys.version_info >= (3,11) else 1)" 2>$null
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "Existing .venv uses an older Python. Recreating it."
+        Write-Host "[INFO] Existing .venv uses an older Python. Recreating it..." -ForegroundColor Yellow
         Remove-Item -Recurse -Force ".venv"
     }
 }
 
 if (-not (Test-Path ".venv")) {
-    py -3 -m venv .venv
+    Write-Host "[INFO] Creating virtual environment..." -ForegroundColor Cyan
+    & $PYTHON_BIN -m venv .venv
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "Python 3.11 or newer is required."
+        Write-Host "ERROR: Failed to create virtual environment." -ForegroundColor Red
+        Read-Host "Press Enter to exit"
         exit 1
     }
+    Write-Host "[OK] Virtual environment created." -ForegroundColor Green
 }
 
+# ── Step 3: Activate and install dependencies ────────────────────────────────
 & ".\.venv\Scripts\Activate.ps1"
-python -c "import sys; sys.exit('Python 3.11 or newer is required.') if sys.version_info < (3, 11) else None"
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+
+Write-Host "[INFO] Upgrading pip..." -ForegroundColor Cyan
+python -m pip install --upgrade pip --quiet
+
+Write-Host "[INFO] Installing / checking requirements..." -ForegroundColor Cyan
+python -m pip install -r requirements.txt --quiet
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "ERROR: Failed to install requirements. Check your internet connection." -ForegroundColor Red
+    Read-Host "Press Enter to exit"
+    exit 1
+}
+
+Write-Host "[OK] All dependencies satisfied." -ForegroundColor Green
+Write-Host ""
+
+# ── Step 4: Launch PaperMatrix ───────────────────────────────────────────────
+Write-Host "[INFO] Launching PaperMatrix..." -ForegroundColor Cyan
 python -m papermatrix.main
+if ($LASTEXITCODE -ne 0) {
+    Write-Host ""
+    Write-Host "ERROR: PaperMatrix exited with an error. See above for details." -ForegroundColor Red
+    Read-Host "Press Enter to exit"
+    exit 1
+}
