@@ -1,0 +1,16 @@
+# Creator: Bouronikos Christos
+# Email: chrisbouronikos@gmail.com
+# Support development: https://paypal.me/christosbouronikos
+
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+.Rhistory
+test_folder/
+papermatrix/logs/*.log
+*.backup_*.csv
+*.backup_*.xlsx
+.*.tmp.csv
+.*.tmp.xlsx
