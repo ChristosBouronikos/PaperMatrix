@@ -33,7 +33,7 @@ if (-not $PYTHON_BIN) {
     Write-Host ""
     Write-Host "[INFO] Python 3.11+ not found. Attempting to install via Windows Package Manager (winget)..." -ForegroundColor Cyan
     Write-Host ""
-    winget install -e --id Python.Python.3.12 --scope machine --accept-package-agreements --accept-source-agreements
+    winget install -e --id Python.Python.3.12 --scope machine --accept-package-agreements --accept-source-agreements --override "PrependPath=1 Include_test=0"
     if ($LASTEXITCODE -ne 0) {
         Write-Host ""
         Write-Host "ERROR: Winget installation failed or was cancelled." -ForegroundColor Red
