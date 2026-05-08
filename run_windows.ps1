@@ -31,13 +31,27 @@ foreach ($candidate in @("py", "python", "python3")) {
 
 if (-not $PYTHON_BIN) {
     Write-Host ""
-    Write-Host "ERROR: Python 3.11 or newer was not found on this system." -ForegroundColor Red
+    Write-Host "[INFO] Python 3.11+ not found. Attempting to install via Windows Package Manager (winget)..." -ForegroundColor Cyan
     Write-Host ""
-    Write-Host "Please install Python from: https://www.python.org/downloads/" -ForegroundColor Yellow
-    Write-Host "Make sure to check 'Add Python to PATH' during installation." -ForegroundColor Yellow
+    winget install -e --id Python.Python.3.12 --scope machine --accept-package-agreements --accept-source-agreements
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host ""
+        Write-Host "ERROR: Winget installation failed or was cancelled." -ForegroundColor Red
+        Write-Host ""
+        Write-Host "Please install Python manually from: https://www.python.org/downloads/" -ForegroundColor Yellow
+        Write-Host "IMPORTANT: Check 'Add Python to PATH' during installation." -ForegroundColor Yellow
+        Write-Host ""
+        Read-Host "Press Enter to exit"
+        exit 1
+    }
+    Write-Host ""
+    Write-Host "[OK] Python installed successfully." -ForegroundColor Green
+    Write-Host ""
+    Write-Host "IMPORTANT: You MUST close this window and run the script again" -ForegroundColor Yellow
+    Write-Host "to refresh your system PATH and start the app." -ForegroundColor Yellow
     Write-Host ""
     Read-Host "Press Enter to exit"
-    exit 1
+    exit 0
 }
 
 $pyVersion = & $PYTHON_BIN --version

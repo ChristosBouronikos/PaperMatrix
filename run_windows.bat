@@ -29,13 +29,26 @@ for %%C in (py python python3) do (
 )
 
 if not defined PYTHON_BIN (
-    echo ERROR: Python 3.11 or newer was not found on this system.
+    echo [INFO] Python 3.11+ not found. Attempting to install via Windows Package Manager (winget)...
     echo.
-    echo Please install Python from: https://www.python.org/downloads/
-    echo Make sure to check "Add Python to PATH" during installation.
+    winget install -e --id Python.Python.3.12 --scope machine --accept-package-agreements --accept-source-agreements
+    if errorlevel 1 (
+        echo.
+        echo ERROR: Winget installation failed or was cancelled.
+        echo Please install Python manually from: https://www.python.org/downloads/
+        echo IMPORTANT: Check "Add Python to PATH" during installation.
+        echo.
+        pause
+        exit /b 1
+    )
+    echo.
+    echo [OK] Python installed successfully. 
+    echo.
+    echo IMPORTANT: You MUST close this window and run %~nx0 again 
+    echo to refresh your system PATH and start the app.
     echo.
     pause
-    exit /b 1
+    exit /b 0
 )
 
 echo [OK] Found Python: %PYTHON_BIN%

@@ -16,6 +16,18 @@ if [ -z "${PYTHON_BIN:-}" ]; then
   done
 fi
 
+if [ -z "${PYTHON_BIN:-}" ]; then
+  echo "[INFO] Python 3.11+ not found. Attempting to install via Homebrew..."
+  if command -v brew >/dev/null 2>&1; then
+    brew install python@3.12
+    PYTHON_BIN="python3.12"
+  else
+    echo "ERROR: Python 3.11+ not found and Homebrew is not installed."
+    echo "Please install Python from https://www.python.org/downloads/"
+    exit 1
+  fi
+fi
+
 "${PYTHON_BIN:-python3}" -c 'import sys; sys.exit("Python 3.11 or newer is required.") if sys.version_info < (3, 11) else None'
 
 if [ -x ".venv/bin/python" ]; then

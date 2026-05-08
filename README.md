@@ -94,11 +94,12 @@ PaperMatrix needs Python 3.11 or newer. If you already have it, skip to Step 3.
 
 The script will automatically:
 - Check your Python version
+- **Attempt to install Python 3.12** via `winget` if it is missing
 - Create a private environment for the app
 - Install all required Python packages
 - Open the PaperMatrix window
 
-> The **first launch** takes 1–2 minutes while packages install. Subsequent launches take a few seconds.
+> The **first launch** takes 1–2 minutes while packages install. Subsequent launches take a few seconds. If the script installs Python for you, you may need to close the window and run it again once to refresh your system.
 
 ---
 
