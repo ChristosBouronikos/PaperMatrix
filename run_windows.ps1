@@ -8,6 +8,12 @@
 $ErrorActionPreference = "Stop"
 Set-Location -Path $PSScriptRoot
 
+# Re-launch with execution policy bypass if needed (handles right-click "Run with PowerShell")
+if ((Get-ExecutionPolicy -Scope Process) -ne 'Bypass') {
+    powershell.exe -ExecutionPolicy Bypass -File $MyInvocation.MyCommand.Path @args
+    exit $LASTEXITCODE
+}
+
 Write-Host "============================================" -ForegroundColor Cyan
 Write-Host " PaperMatrix - Starting up..." -ForegroundColor Cyan
 Write-Host "============================================"
@@ -33,7 +39,7 @@ if (-not $PYTHON_BIN) {
     Write-Host ""
     Write-Host "[INFO] Python 3.11+ not found. Attempting to install via Windows Package Manager (winget)..." -ForegroundColor Cyan
     Write-Host ""
-    winget install -e --id Python.Python.3.12 --scope machine --accept-package-agreements --accept-source-agreements --override "PrependPath=1 Include_test=0"
+    winget install -e --id Python.Python.3.12 --scope user --accept-package-agreements --accept-source-agreements --override "/passive PrependPath=1 Include_test=0"
     if ($LASTEXITCODE -ne 0) {
         Write-Host ""
         Write-Host "ERROR: Winget installation failed or was cancelled." -ForegroundColor Red
@@ -77,14 +83,14 @@ if (-not (Test-Path ".venv")) {
     Write-Host "[OK] Virtual environment created." -ForegroundColor Green
 }
 
-# ── Step 3: Activate and install dependencies ────────────────────────────────
-& ".\.venv\Scripts\Activate.ps1"
+# ── Step 3: Install dependencies (no Activate.ps1 — avoids execution policy issues) ─
+$PY = ".\.venv\Scripts\python.exe"
 
 Write-Host "[INFO] Upgrading pip..." -ForegroundColor Cyan
-python -m pip install --upgrade pip --quiet
+& $PY -m pip install --upgrade pip --quiet
 
 Write-Host "[INFO] Installing / checking requirements..." -ForegroundColor Cyan
-python -m pip install -r requirements.txt --quiet
+& $PY -m pip install -r requirements.txt --quiet
 if ($LASTEXITCODE -ne 0) {
     Write-Host "ERROR: Failed to install requirements. Check your internet connection." -ForegroundColor Red
     Read-Host "Press Enter to exit"
@@ -96,7 +102,7 @@ Write-Host ""
 
 # ── Step 4: Launch PaperMatrix ───────────────────────────────────────────────
 Write-Host "[INFO] Launching PaperMatrix..." -ForegroundColor Cyan
-python -m papermatrix.main
+& $PY -m papermatrix.main
 if ($LASTEXITCODE -ne 0) {
     Write-Host ""
     Write-Host "ERROR: PaperMatrix exited with an error. See above for details." -ForegroundColor Red

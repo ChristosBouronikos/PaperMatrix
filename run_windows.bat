@@ -31,7 +31,7 @@ for %%C in (py python python3) do (
 if not defined PYTHON_BIN (
     echo [INFO] Python 3.11+ not found. Attempting to install via Windows Package Manager (winget)...
     echo.
-    winget install -e --id Python.Python.3.12 --scope machine --accept-package-agreements --accept-source-agreements --override "PrependPath=1 Include_test=0"
+    winget install -e --id Python.Python.3.12 --scope user --accept-package-agreements --accept-source-agreements --override "/passive PrependPath=1 Include_test=0"
     if errorlevel 1 (
         echo.
         echo ERROR: Winget installation failed or was cancelled.
